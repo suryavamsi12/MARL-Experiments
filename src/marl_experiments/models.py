@@ -24,7 +24,15 @@ class Actor(nn.Module):
         dist = Normal(mean, std)
         z = dist.sample()
         action = torch.tanh(z)
-        return z, action
+        log_prob = (dist.log_prob(z) - TanhTransform().log_abs_det_jacobian(z, action)).sum(dim=-1)
+        return z, action, log_prob
+
+    def evaluate_action(self, x, z):
+        mean, std = self(x)
+        dist = Normal(mean, std)
+        action = torch.tanh(z)
+        new_log_prob = (dist.log_prob(z) - TanhTransform().log_abs_det_jacobian(z, action)).sum(dim=-1)
+        return new_log_prob
 
 actor = Actor(input_dim=56)
 obs = torch.randn(256, 56)
