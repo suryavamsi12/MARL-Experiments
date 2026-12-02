@@ -123,6 +123,26 @@ class Buffer:
 
 
     def get_batches(self, minibatch_size):
-        
+        assert self.ptr == self.rollout_length
+
+        observations = self.observations.reshape(-1, self.observations.shape[-1])
+        actions = self.actions.reshape(-1, self.actions.shape[-1])
+        log_probs = self.log_probs.reshape(-1)
+        advantages = self.advantages.reshape(-1)
+        returns = self.returns.reshape(-1)
+
+        total_samples = returns.shape[0]
+        indices = torch.randperm(total_samples, device=self.device)
+
+        for start in range(0, total_samples, minibatch_size):
+            batch_indices = indices[start : start+minibatch_size]
+
+            yield(
+                observations[batch_indices],
+                actions[batch_indices],
+                log_probs[batch_indices],
+                advantages[batch_indices],
+                returns[batch_indices]
+            )
 
 

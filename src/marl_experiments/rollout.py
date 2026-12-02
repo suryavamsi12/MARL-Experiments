@@ -26,5 +26,7 @@ def collect_rollout(env, actor, critic, buffer, obs):
         for idx in done_indices.tolist():
             obs = env.reset_at(idx)
 
+    buffer.compute_gae()
+
     return obs
 

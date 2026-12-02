@@ -3,19 +3,31 @@ import torch
 from .models import Actor, Critic
 from .buffer import Buffer
 from .rollout import collect_rollout
+from .ppo import ppo_update
 
-device = "cuda"
+device = "cpu"
+
+num_envs = 256
+rollout_length = 128
+num_agents = 3
+obs_dim = 56
+action_dim = 2
+max_steps = 500
+
+num_iterations = 100
+num_epochs = 4
+minibatch_size = 1024
 
 env = vmas.make_env(
     scenario="football",
-    num_envs=4,
+    num_envs=num_envs,
     device=device,
     continuous_actions=True,
-    n_blue_agents=3,
-    n_red_agents=3,
+    n_blue_agents=num_agents,
+    n_red_agents=num_agents,
     ai_blue_agents=False,
     ai_red_agents=True,
-    max_steps=5,
+    max_steps=max_steps,
     dict_obs=False,
     terminated_truncated=True
 )
@@ -47,19 +59,39 @@ actor = Actor(input_dim=56).to(device)
 critic = Critic(input_dim=56).to(device)
 
 buffer = Buffer(
-    rollout_length=128,
-    num_envs=4,
-    num_agents=3,
-    obs_dim=56,
-    action_dim=2,
+    rollout_length=rollout_length,
+    num_envs=num_envs,
+    num_agents=num_agents,
+    obs_dim=obs_dim,
+    action_dim=action_dim,
     device=device
 )
 
-obs = collect_rollout(env, actor, critic, buffer, obs)
+actor_optimizer = torch.optim.Adam(
+    actor.parameters(),
+    lr=3e-4
+)
 
-print("Buffer pointer:", buffer.ptr)
-print("Advantages:", buffer.advantages.shape)
-print("Returns:", buffer.returns.shape)
+critic_optimizer = torch.optim.Adam(
+    critic.parameters(),
+    lr=3e-4
+)
 
-print("Terminations:", buffer.terminated.sum().item())
-print("Truncations:", buffer.truncated.sum().item())
+for it in range(num_iterations):
+    obs = collect_rollout(env, actor, critic, buffer, obs)
+
+    metrics = ppo_update(
+        actor,
+        critic,
+        actor_optimizer,
+        critic_optimizer,
+        buffer,
+        num_epochs=num_epochs,
+        minibatch_size=minibatch_size
+    )
+
+    print(
+        f"Iteration: {it + 1}",
+        f"Reward: {buffer.rewards.mean().item():.4f}",
+        metrics
+    )
