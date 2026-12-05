@@ -4,13 +4,14 @@ from .models import Actor, Critic
 from .buffer import Buffer
 from .rollout import collect_rollout
 from .ppo import ppo_update
+from .metrics import EpisodeTracker
+from .checkpoint import save_checkpoint, load_checkpoint
 
 device = "cpu"
 
 num_envs = 256
 rollout_length = 128
 num_agents = 3
-obs_dim = 56
 action_dim = 2
 max_steps = 500
 
@@ -19,44 +20,20 @@ num_epochs = 4
 minibatch_size = 1024
 
 env = vmas.make_env(
-    scenario="football",
-    num_envs=num_envs,
+    scenario="transport",
+    num_envs=256,
     device=device,
     continuous_actions=True,
-    n_blue_agents=num_agents,
-    n_red_agents=num_agents,
-    ai_blue_agents=False,
-    ai_red_agents=True,
+    n_agents=num_agents,
     max_steps=max_steps,
-    dict_obs=False,
     terminated_truncated=True
 )
 
-# obs = env.reset()
-
-# import imageio.v2 as imageio
-
-# frames = []
-
-# for t in range(500):
-#     actions = env.get_random_actions()
-#     obs, rewards, terminated, truncated, info = env.step(actions)
-
-#     frames.append(
-#         env.render(
-#             mode="rgb_array",
-#             env_index=0
-#         )
-#     )
-
-#     if dones.any():
-#         break
-
-# imageio.mimsave("match.mp4", frames, fps=10)
-
 obs = env.reset()
-actor = Actor(input_dim=56).to(device)
-critic = Critic(input_dim=56).to(device)
+obs_dim = obs[0].shape[-1]
+actor = Actor(input_dim=obs_dim).to(device)
+critic = Critic(input_dim=obs_dim).to(device)
+tracker = EpisodeTracker(num_envs, device)
 
 buffer = Buffer(
     rollout_length=rollout_length,
@@ -78,7 +55,7 @@ critic_optimizer = torch.optim.Adam(
 )
 
 for it in range(num_iterations):
-    obs = collect_rollout(env, actor, critic, buffer, obs)
+    obs = collect_rollout(env, actor, critic, buffer, obs, tracker)
 
     metrics = ppo_update(
         actor,
@@ -90,6 +67,18 @@ for it in range(num_iterations):
         minibatch_size=minibatch_size
     )
 
+    if (it + 1) % 5 == 0:
+        save_checkpoint(
+            actor,
+            critic,
+            actor_optimizer,
+            critic_optimizer,
+            it + 1,
+            f"checkpoints/iteration_{it + 1}.pt"
+        )
+
+    episode_metrics = tracker.get_metrics()
+    print(episode_metrics)
     print(
         f"Iteration: {it + 1}",
         f"Reward: {buffer.rewards.mean().item():.4f}",

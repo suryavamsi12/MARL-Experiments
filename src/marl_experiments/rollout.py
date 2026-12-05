@@ -1,7 +1,7 @@
 import torch
 
 @torch.no_grad()
-def collect_rollout(env, actor, critic, buffer, obs):
+def collect_rollout(env, actor, critic, buffer, obs, tracker):
     buffer.reset()
 
     for t in range(buffer.rollout_length):
@@ -13,8 +13,13 @@ def collect_rollout(env, actor, critic, buffer, obs):
 
         obs, rewards, terminated, truncated, info = env.step(env_actions)
 
+        # get wins, losses and draws
+        # goal_rewards = env.scenario._sparse_reward_blue
+
         next_observations = torch.stack(obs, dim=1)
         rewards = torch.stack(rewards, dim=1)
+
+        # tracker.update(rewards, terminated, truncated, goal_rewards)
 
         next_values = critic(next_observations)
 
